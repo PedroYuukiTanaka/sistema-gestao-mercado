@@ -1,0 +1,197 @@
+{% extends 'modelo.html' %}
+{% block conteudo %}
+  <div class="view-header">
+    <h2>Relatórios</h2>
+    <a class="btn btn-success" href="{{ url_for('relatorios_csv') }}">Exportar CSV</a>
+  </div>
+
+  <section class="panel">
+    <h3 class="panel-title">Estoque mínimo</h3>
+    <form method="get" class="filters embedded-filters">
+      <label class="filter-group grow">
+        <span>Produto ou código</span>
+        <input type="text" name="estoque_busca" value="{{ filtros_estoque.busca }}" placeholder="Buscar no estoque mínimo">
+      </label>
+      <label class="filter-group">
+        <span>Categoria</span>
+        <select name="estoque_categoria">
+          <option value="" {% if not filtros_estoque.categoria %}selected{% endif %}>Todas</option>
+          {% for categoria in categorias %}
+            <option value="{{ categoria }}" {% if filtros_estoque.categoria == categoria %}selected{% endif %}>{{ categoria }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="filter-group">
+        <span>Perecível</span>
+        <select name="estoque_perecivel">
+          <option value="" {% if not filtros_estoque.perecivel %}selected{% endif %}>Todos</option>
+          <option value="sim" {% if filtros_estoque.perecivel == 'sim' %}selected{% endif %}>Sim</option>
+          <option value="nao" {% if filtros_estoque.perecivel == 'nao' %}selected{% endif %}>Não</option>
+        </select>
+      </label>
+      <button class="btn btn-primary" type="submit">Filtrar</button>
+      <a class="btn btn-ghost" href="{{ url_for('relatorios') }}">Limpar</a>
+    </form>
+
+    <details class="rel-details-collapse">
+      <summary>Produtos no estoque mínimo</summary>
+      <div class="rel-listagem-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Produto</th><th>Código</th><th>Categoria</th><th>Perecível</th><th>Estoque</th><th>Mínimo</th></tr>
+          </thead>
+          <tbody>
+            {% for produto in produtos_estoque_baixo %}
+              <tr class="row-alert">
+                <td>{{ produto.nome }}</td>
+                <td><code>{{ produto.codigo or '-' }}</code></td>
+                <td>{{ produto.categoria or '-' }}</td>
+                <td>{{ 'Sim' if produto.perecivel else 'Não' }}</td>
+                <td><strong>{{ produto.quantidade|quantidade }} {{ produto.unidade_venda|unidade_label }}</strong></td>
+                <td>{{ produto.estoque_minimo|quantidade }} {{ produto.unidade_venda|unidade_label }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="empty-cell">Nenhum produto encontrado no estoque mínimo.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h3 class="panel-title">Histórico de vendas</h3>
+    <form method="get" class="filters embedded-filters">
+      <label class="filter-group">
+        <span>Dia</span>
+        <input type="date" name="data" value="{{ filtros.data }}">
+      </label>
+      <label class="filter-group">
+        <span>De</span>
+        <input type="time" name="hora_inicio" value="{{ filtros.hora_inicio }}">
+      </label>
+      <label class="filter-group">
+        <span>Até</span>
+        <input type="time" name="hora_fim" value="{{ filtros.hora_fim }}">
+      </label>
+      <label class="filter-group">
+        <span>Preço mín.</span>
+        <input type="text" name="preco_min" value="{{ filtros.preco_min }}" placeholder="0,00">
+      </label>
+      <label class="filter-group">
+        <span>Preço máx.</span>
+        <input type="text" name="preco_max" value="{{ filtros.preco_max }}" placeholder="0,00">
+      </label>
+      <label class="filter-group">
+        <span>Perecível</span>
+        <select name="perecivel">
+          <option value="" {% if not filtros.perecivel %}selected{% endif %}>Todos</option>
+          <option value="sim" {% if filtros.perecivel == 'sim' %}selected{% endif %}>Sim</option>
+          <option value="nao" {% if filtros.perecivel == 'nao' %}selected{% endif %}>Não</option>
+        </select>
+      </label>
+      <label class="filter-group">
+        <span>Pagamento</span>
+        <select name="pagamento">
+          <option value="" {% if not filtros.pagamento %}selected{% endif %}>Todos</option>
+          {% for forma in formas_pagamento %}
+            <option value="{{ forma }}" {% if filtros.pagamento == forma %}selected{% endif %}>{{ forma }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="filter-group grow">
+        <span>Item</span>
+        <input type="text" name="busca" value="{{ filtros.busca }}" placeholder="Nome do produto">
+      </label>
+      <button class="btn btn-primary" type="submit">Filtrar</button>
+      <a class="btn btn-ghost" href="{{ url_for('relatorios') }}">Limpar</a>
+    </form>
+
+    <details class="rel-details-collapse">
+      <summary>Vendas registradas</summary>
+      <div class="rel-listagem-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>CPF</th>
+              <th>Pagamento</th>
+              <th>Itens</th>
+              <th>Total</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for venda in vendas %}
+              <tr>
+                <td>{{ venda.criada_em.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td>{{ venda.cpf_nota or '-' }}</td>
+                <td>{{ venda.forma_pagamento or '-' }}</td>
+                <td>{{ texto_itens(venda) }}</td>
+                <td><strong>{{ venda.total|moeda }}</strong></td>
+                <td class="row-actions">
+                  <a class="btn btn-ghost btn-sm" href="{{ url_for('editar_venda', venda_id=venda.id) }}">Editar</a>
+                  <form method="post" action="{{ url_for('cancelar_venda', venda_id=venda.id) }}" class="inline-form" onsubmit="return confirm('Cancelar venda e devolver estoque?');">
+                    <input type="hidden" name="proximo" value="{{ request.full_path }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Cancelar</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="empty-cell">Nenhuma venda registrada.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h3 class="panel-title">Entradas de estoque</h3>
+    <form method="get" class="filters embedded-filters">
+      <label class="filter-group">
+        <span>Dia</span>
+        <input type="date" name="entrada_data" value="{{ filtros_entradas.data }}">
+      </label>
+      <label class="filter-group grow">
+        <span>Produto ou código</span>
+        <input type="text" name="entrada_busca" value="{{ filtros_entradas.busca }}" placeholder="Buscar entrada">
+      </label>
+      <label class="filter-group">
+        <span>Qtd. mín.</span>
+        <input type="number" name="entrada_quantidade_min" min="0" value="{{ filtros_entradas.quantidade_min }}">
+      </label>
+      <label class="filter-group">
+        <span>Qtd. máx.</span>
+        <input type="number" name="entrada_quantidade_max" min="0" value="{{ filtros_entradas.quantidade_max }}">
+      </label>
+      <button class="btn btn-primary" type="submit">Filtrar</button>
+      <a class="btn btn-ghost" href="{{ url_for('relatorios') }}">Limpar</a>
+    </form>
+
+    <details class="rel-details-collapse">
+      <summary>Entradas registradas</summary>
+      <div class="rel-listagem-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Data</th><th>Produto</th><th>Código</th><th>Qtd.</th><th>Estoque</th></tr>
+          </thead>
+          <tbody>
+            {% for entrada in entradas %}
+              <tr>
+                <td>{{ entrada.criada_em.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td>{{ entrada.produto.nome if entrada.produto else 'Produto removido' }}</td>
+                <td><code>{{ entrada.produto.codigo if entrada.produto and entrada.produto.codigo else '-' }}</code></td>
+                <td><strong>+{{ entrada.quantidade|quantidade }}</strong></td>
+                <td>{{ entrada.estoque_antes|quantidade }} -> {{ entrada.estoque_depois|quantidade }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="empty-cell">Nenhuma entrada encontrada.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+{% endblock %}

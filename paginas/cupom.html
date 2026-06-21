@@ -1,0 +1,79 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <title>Cupom venda {{ venda.id }}</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 320px;
+        margin: 0 auto;
+        padding: 12px;
+        color: #111;
+      }
+
+      h1,
+      p {
+        margin: 4px 0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+      }
+
+      th,
+      td {
+        border-bottom: 1px solid #ddd;
+        padding: 6px 0;
+        text-align: left;
+      }
+
+      .total {
+        font-size: 18px;
+        font-weight: bold;
+        text-align: right;
+        margin-top: 12px;
+      }
+
+      @media print {
+        button {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mercado Modelo</h1>
+    <p>Venda {{ venda.id }}</p>
+    <p>{{ venda.criada_em.strftime('%d/%m/%Y %H:%M') }}</p>
+    <p>CPF: {{ venda.cpf_nota or 'não informado' }}</p>
+    <p>Pagamento: {{ venda.forma_pagamento or 'não informado' }}</p>
+
+    <table>
+      <thead>
+        <tr><th>Item</th><th>Qtd.</th><th>Total</th></tr>
+      </thead>
+      <tbody>
+        {% for item in venda.itens %}
+          <tr>
+            <td>{{ item.produto.nome if item.produto else (item.nome_avulso or 'Item avulso') }}</td>
+            <td>{{ item.quantidade }}</td>
+            <td>{{ (item.quantidade * item.preco_unitario)|moeda }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if venda.forma_pagamento == 'Dinheiro' and venda.dinheiro_recebido is not none %}
+      <p>Dinheiro: {{ venda.dinheiro_recebido|moeda }}</p>
+      <p>Compra: {{ venda.total|moeda }}</p>
+      <p class="total">Troco: {{ venda.troco|moeda }}</p>
+    {% else %}
+      <p class="total">Total: {{ venda.total|moeda }}</p>
+    {% endif %}
+    <button onclick="window.print()">Imprimir</button>
+  </body>
+</html>
+

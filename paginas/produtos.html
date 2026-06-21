@@ -1,0 +1,1019 @@
+{% extends 'modelo.html' %}
+{% block conteudo %}
+  <div class="view-header">
+    <h2>Estoque</h2>
+    <a class="btn btn-primary" href="{{ url_for('adicionar_produto') }}">Novo produto</a>
+  </div>
+
+  <section class="panel entrada-produto-panel">
+    <h3 class="panel-title">Entrada de estoque</h3>
+    <div class="scanner-panel">
+      <label class="scanner-label" for="entradaCodigoEstoque">Bipar produto</label>
+      <div class="scanner-row">
+        <input id="entradaCodigoEstoque" class="scanner-input" type="text" autocomplete="off" placeholder="bipe o código de barras do produto" autofocus>
+      </div>
+
+      <p id="entradaMensagemEstoque" class="muted-message">bipe o produto para adicionar no estoque</p>
+
+      <form method="post" action="{{ url_for('registrar_entrada_estoque') }}" id="entradaEstoqueForm" class="form-grid entrada-estoque-form hidden">
+        <input type="hidden" name="produto_id" id="entradaEstoqueProdutoId">
+
+        <label>
+          Produto
+          <input id="entradaEstoqueProdutoNome" type="text" readonly>
+        </label>
+        <label>
+          Código de barras
+          <input id="entradaEstoqueProdutoCodigo" type="text" readonly>
+        </label>
+        <label>
+          Categoria
+          <input id="entradaEstoqueProdutoCategoria" type="text" readonly>
+        </label>
+        <label>
+          Estoque atual
+          <input id="entradaEstoqueProdutoQuantidade" type="number" readonly>
+        </label>
+        <label>
+          Quantidade que entrou
+          <input id="entradaEstoqueQuantidade" type="number" name="quantidade" min="0.001" step="0.001" value="1" required>
+        </label>
+
+        <div class="form-actions">
+          <button class="btn btn-success" type="submit">Adicionar entrada</button>
+          <button id="btnLimparEntradaEstoque" class="btn btn-ghost" type="button">Limpar</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel xml-import-panel">
+    <h3 class="panel-title">Dar Entrada por Nota Fiscal (XML)</h3>
+    <div class="xml-dropzone-container">
+      <label for="arquivoXml" class="xml-dropzone" id="xmlDropzone">
+        <span class="xml-dropzone-icon">📥</span>
+        <div class="xml-dropzone-text">
+          <strong>Clique para selecionar ou arraste o arquivo XML da NF-e</strong>
+          <span>Suporta apenas arquivos .xml de Notas Fiscais Eletrônicas brasileiras</span>
+        </div>
+      </label>
+      <input type="file" id="arquivoXml" accept=".xml" style="display: none;" />
+    </div>
+
+    <!-- Card de metadados da Nota Fiscal (invisível inicialmente) -->
+    <div id="xmlMetadataCard" class="xml-metadata-card hidden">
+      <h4 style="margin: 0 0 10px; color: var(--green-dark);">Dados da Nota Fiscal</h4>
+      <div class="xml-metadata-grid">
+        <div class="xml-meta-item">
+          <span>Chave de Acesso</span>
+          <strong id="xmlChaveAcesso">-</strong>
+        </div>
+        <div class="xml-meta-item">
+          <span>Emitente</span>
+          <strong id="xmlEmitente">-</strong>
+        </div>
+        <div class="xml-meta-item">
+          <span>CNPJ Emitente</span>
+          <strong id="xmlCNPJEmitente">-</strong>
+        </div>
+        <div class="xml-meta-item">
+          <span>Data de Emissão</span>
+          <strong id="xmlDataEmissao">-</strong>
+        </div>
+        <div class="xml-meta-item">
+          <span>Valor Total</span>
+          <strong id="xmlValorTotal">-</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabela Preview (invisível inicialmente) -->
+    <div id="xmlPreviewContainer" class="xml-preview-container hidden">
+      <h4>Itens da Nota Fiscal</h4>
+
+      <details class="xml-filter-details" open>
+        <summary>Filtrar itens da nota</summary>
+        <div class="xml-filter-grid">
+          <label class="filter-group grow" style="min-width: 200px;">
+            <span>Buscar</span>
+            <input type="text" id="filtroXmlBusca" placeholder="Pesquisar por nome ou código de barras...">
+          </label>
+          <label class="filter-group">
+            <span>Status</span>
+            <select id="filtroXmlStatus">
+              <option value="todos">Todos</option>
+              <option value="novo">Apenas novos</option>
+              <option value="cadastrado">Apenas cadastrados</option>
+            </select>
+          </label>
+          <label class="filter-group">
+            <span>Importação</span>
+            <select id="filtroXmlImportacao">
+              <option value="todos">Todos</option>
+              <option value="sim">Selecionados</option>
+              <option value="nao">Não selecionados</option>
+            </select>
+          </label>
+          <button class="btn btn-ghost" id="btnLimparFiltrosXml" type="button" style="min-height: 38px;">Limpar</button>
+        </div>
+      </details>
+
+      <div class="items-wrap" style="max-height: 400px; margin-bottom: 16px;">
+        <table id="tabelaPreviewXML" class="data-table">
+          <thead>
+            <tr>
+              <th class="table-checkbox-col"><input type="checkbox" id="selecionarTodosXml" checked /></th>
+              <th>Status</th>
+              <th>Código de Barras</th>
+              <th>Nome na Nota</th>
+              <th>Quantidade</th>
+              <th>Custo Unitário</th>
+              <th>Preço de Venda</th>
+              <th>Categoria</th>
+              <th>Estoque Mín.</th>
+              <th>Perecível</th>
+            </tr>
+          </thead>
+          <tbody id="corpoTabelaXML">
+            <!-- O JavaScript vai injetar os itens aqui -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="xml-import-actions">
+        <span id="xmlImportInfo" class="xml-import-info">0 de 0 itens selecionados para importação</span>
+        <div class="row-actions">
+          <button id="btnLimparXML" class="btn btn-ghost" type="button">Cancelar</button>
+          <button id="btnConfirmarEntrada" class="btn btn-success" type="button">Confirmar e Salvar no Estoque</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <datalist id="categoriasDatalist">
+    {% for categoria in categorias %}
+      <option value="{{ categoria }}"></option>
+    {% endfor %}
+  </datalist>
+
+  <section class="panel">
+    <details class="rel-details-collapse" open>
+      <summary>Produtos sem código de barras</summary>
+
+      <form id="formProdutoAvulso" class="form-grid compact-form avulso-produto-form">
+        <label>
+          Nome
+          <input type="text" name="nome" placeholder="Ex.: Banana prata" required>
+        </label>
+        <label>
+          Formato
+          <select name="unidade_venda" id="avulsoProdutoUnidade">
+            <option value="un">Unidade</option>
+            <option value="kg">Peso (kg)</option>
+          </select>
+        </label>
+        <label>
+          Preço de venda
+          <input type="text" name="preco" placeholder="0,00" required>
+          <small id="avulsoProdutoPrecoAjuda" class="field-hint">por unidade</small>
+        </label>
+        <label>
+          Estoque inicial
+          <input type="number" name="quantidade" min="0" step="0.001" value="0">
+        </label>
+        <label>
+          Estoque mínimo
+          <input type="number" name="estoque_minimo" min="0" step="0.001" value="5">
+        </label>
+        <label>
+          Categoria
+          <input type="text" name="categoria" list="categoriasDatalist" placeholder="Sem categoria">
+        </label>
+        <label class="check-row full">
+          <input type="checkbox" name="perecivel">
+          Produto perecível
+        </label>
+        <div class="avulso-code-preview">
+          Próximo código: <code id="proximoCodigoAvulso">{{ proximo_codigo_avulso }}</code>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-success" type="submit">Cadastrar sem código</button>
+        </div>
+      </form>
+
+      <div class="rel-listagem-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Nome</th>
+              <th>Formato</th>
+              <th>Preço</th>
+              <th>Estoque</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="produtosAvulsosBody">
+            {% for produto in produtos_avulsos %}
+              <tr id="avulsoProduto-{{ produto.id }}">
+                <td><code>{{ produto.codigo }}</code></td>
+                <td>{{ produto.nome }}</td>
+                <td>{{ produto.unidade_venda|unidade_label }}</td>
+                <td>{{ produto.preco|moeda }} / {{ produto.unidade_venda|unidade_label }}</td>
+                <td>{{ produto.quantidade|quantidade }} {{ produto.unidade_venda|unidade_label }}</td>
+                <td class="row-actions">
+                  <a class="btn btn-ghost btn-sm" href="{{ url_for('editar_produto', produto_id=produto.id) }}">Editar</a>
+                </td>
+              </tr>
+            {% else %}
+              <tr id="produtosAvulsosVazio"><td colspan="6" class="empty-cell">Nenhum produto sem código cadastrado.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel filters">
+    <label class="filter-group grow">
+      <span>Buscar</span>
+      <input type="text" id="filtroProdNome" placeholder="Nome ou código de barras">
+    </label>
+    <label class="filter-group">
+      <span>Categoria</span>
+      <select id="filtroProdCategoria">
+        <option value="">Todas</option>
+        {% for categoria in categorias %}
+          <option value="{{ categoria|lower }}">{{ categoria }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="filter-group">
+      <span>Perecível</span>
+      <select id="filtroProdPerecivel">
+        <option value="">Todos</option>
+        <option value="sim">Sim</option>
+        <option value="nao">Não</option>
+      </select>
+    </label>
+    <label class="filter-group">
+      <span>Status</span>
+      <select id="filtroProdStatus">
+        <option value="">Todos</option>
+        <option value="low">Estoque baixo</option>
+        <option value="ok">Estoque OK</option>
+      </select>
+    </label>
+    <button class="btn btn-ghost" id="btnLimparFiltrosProd" type="button">Limpar</button>
+  </section>
+
+  <section class="panel">
+    <details class="rel-details-collapse" open>
+      <summary>Listagem de estoque</summary>
+      <div class="rel-listagem-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Código de barras</th>
+              <th>Categoria</th>
+              <th>Formato</th>
+              <th>Perecível</th>
+              <th>Preço</th>
+              <th>Estoque</th>
+              <th>Estoque mínimo</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="produtosBody">
+        {% for produto in produtos %}
+          {% set baixo = produto.quantidade <= produto.estoque_minimo %}
+          <tr
+            id="produtoLinha-{{ produto.id }}"
+            class="{{ 'row-alert' if baixo else '' }}"
+            data-nome="{{ produto.nome|lower }}"
+            data-codigo="{{ (produto.codigo or '')|lower }}"
+            data-categoria="{{ (produto.categoria or '')|lower }}"
+            data-perecivel="{{ 'sim' if produto.perecivel else 'nao' }}"
+            data-status="{{ 'low' if baixo else 'ok' }}"
+            data-produto-id="{{ produto.id }}"
+          >
+            <td>{{ produto.nome }}</td>
+            <td><code>{{ produto.codigo or '-' }}</code></td>
+            <td>{{ produto.categoria or '-' }}</td>
+            <td>{{ produto.unidade_venda|unidade_label }}</td>
+            <td>{{ 'Sim' if produto.perecivel else 'Não' }}</td>
+            <td>{{ produto.preco|moeda }} / {{ produto.unidade_venda|unidade_label }}</td>
+            <td><strong>{{ produto.quantidade|quantidade }} {{ produto.unidade_venda|unidade_label }}</strong></td>
+            <td>{{ produto.estoque_minimo|quantidade }} {{ produto.unidade_venda|unidade_label }}</td>
+            <td class="row-actions">
+              <a class="btn btn-ghost btn-sm" href="{{ url_for('editar_produto', produto_id=produto.id) }}">Editar</a>
+              <form method="post" action="{{ url_for('excluir_produto', produto_id=produto.id) }}" class="inline-form js-excluir-produto">
+                <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9" class="empty-cell">Nenhum produto cadastrado.</td></tr>
+        {% endfor %}
+        <tr id="produtosFiltroVazio" class="hidden">
+          <td colspan="9" class="empty-cell">Nenhum produto encontrado.</td>
+        </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    var produtosEntradaEstoque = {{ produtos_json|tojson }};
+    var produtosEntradaEstoquePorCodigo = {};
+    var editarProdutoBaseUrl = "{{ url_for('editar_produto', produto_id=0) }}";
+    var excluirProdutoBaseUrl = "{{ url_for('excluir_produto', produto_id=0) }}";
+    produtosEntradaEstoque.forEach(function (produto) {
+      if (produto.codigo) {
+        produtosEntradaEstoquePorCodigo[String(produto.codigo).trim()] = produto;
+      }
+    });
+
+    function escapeHtml(texto) {
+      return String(texto || "").replace(/[&<>"']/g, function (caractere) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;"
+        }[caractere];
+      });
+    }
+
+    function fmtBRL(valor) {
+      return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function fmtQuantidade(valor) {
+      var numero = Number(valor || 0);
+      if (Number.isInteger(numero)) {
+        return String(numero);
+      }
+      return numero.toFixed(3).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
+    }
+
+    function unidadeLabel(unidade) {
+      return unidade === "kg" ? "kg" : "un.";
+    }
+
+    function produtoBaixo(produto) {
+      return Number(produto.quantidade || 0) <= Number(produto.estoque_minimo || 0);
+    }
+
+    function urlProduto(baseUrl, produtoId) {
+      return baseUrl.replace("/0/", "/" + produtoId + "/");
+    }
+
+    function registrarProdutoLocal(produto) {
+      produtosEntradaEstoque.push(produto);
+      if (produto.codigo) {
+        produtosEntradaEstoquePorCodigo[String(produto.codigo).trim()] = produto;
+      }
+    }
+
+    var entradaCodigoEstoque = document.getElementById("entradaCodigoEstoque");
+    var entradaMensagemEstoque = document.getElementById("entradaMensagemEstoque");
+    var entradaEstoqueForm = document.getElementById("entradaEstoqueForm");
+    var entradaQuantidade = document.getElementById("entradaEstoqueQuantidade");
+
+    function apitarEntradaEstoque() {
+      var AudioContexto = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContexto) {
+        return;
+      }
+      var contexto = new AudioContexto();
+      var oscilador = contexto.createOscillator();
+      var ganho = contexto.createGain();
+      oscilador.type = "square";
+      oscilador.frequency.value = 880;
+      ganho.gain.value = 0.07;
+      oscilador.connect(ganho);
+      ganho.connect(contexto.destination);
+      oscilador.start();
+      oscilador.stop(contexto.currentTime + 0.15);
+    }
+
+    function limparEntradaEstoque() {
+      entradaEstoqueForm.classList.add("hidden");
+      entradaMensagemEstoque.textContent = "bipe o produto para adicionar no estoque";
+      entradaMensagemEstoque.classList.remove("message-error");
+      entradaCodigoEstoque.value = "";
+      entradaCodigoEstoque.focus();
+    }
+
+    function mostrarEntradaEstoque(produto) {
+      document.getElementById("entradaEstoqueProdutoId").value = produto.id;
+      document.getElementById("entradaEstoqueProdutoNome").value = produto.nome;
+      document.getElementById("entradaEstoqueProdutoCodigo").value = produto.codigo || "-";
+      document.getElementById("entradaEstoqueProdutoCategoria").value = produto.categoria || "-";
+      document.getElementById("entradaEstoqueProdutoQuantidade").value = produto.quantidade;
+      entradaQuantidade.value = "1";
+      entradaEstoqueForm.classList.remove("hidden");
+      entradaMensagemEstoque.textContent = "produto encontrado";
+      entradaMensagemEstoque.classList.remove("message-error");
+      entradaQuantidade.focus();
+      entradaQuantidade.select();
+    }
+
+    function htmlLinhaProduto(produto) {
+      var baixo = produtoBaixo(produto);
+      var unidade = unidadeLabel(produto.unidade_venda);
+      return (
+        '<tr id="produtoLinha-' + produto.id + '" class="' + (baixo ? 'row-alert' : '') + '"' +
+          ' data-nome="' + escapeHtml(produto.nome.toLowerCase()) + '"' +
+          ' data-codigo="' + escapeHtml(String(produto.codigo || '').toLowerCase()) + '"' +
+          ' data-categoria="' + escapeHtml(String(produto.categoria || '').toLowerCase()) + '"' +
+          ' data-perecivel="' + (produto.perecivel ? 'sim' : 'nao') + '"' +
+          ' data-status="' + (baixo ? 'low' : 'ok') + '"' +
+          ' data-produto-id="' + produto.id + '">' +
+          '<td>' + escapeHtml(produto.nome) + '</td>' +
+          '<td><code>' + escapeHtml(produto.codigo || '-') + '</code></td>' +
+          '<td>' + escapeHtml(produto.categoria || '-') + '</td>' +
+          '<td>' + unidade + '</td>' +
+          '<td>' + (produto.perecivel ? 'Sim' : 'Não') + '</td>' +
+          '<td>' + fmtBRL(produto.preco) + ' / ' + unidade + '</td>' +
+          '<td><strong>' + fmtQuantidade(produto.quantidade) + ' ' + unidade + '</strong></td>' +
+          '<td>' + fmtQuantidade(produto.estoque_minimo) + ' ' + unidade + '</td>' +
+          '<td class="row-actions">' +
+            '<a class="btn btn-ghost btn-sm" href="' + urlProduto(editarProdutoBaseUrl, produto.id) + '">Editar</a>' +
+            '<form method="post" action="' + urlProduto(excluirProdutoBaseUrl, produto.id) + '" class="inline-form js-excluir-produto">' +
+              '<button type="submit" class="btn btn-danger btn-sm">Excluir</button>' +
+            '</form>' +
+          '</td>' +
+        '</tr>'
+      );
+    }
+
+    function htmlLinhaProdutoAvulso(produto) {
+      var unidade = unidadeLabel(produto.unidade_venda);
+      return (
+        '<tr id="avulsoProduto-' + produto.id + '">' +
+          '<td><code>' + escapeHtml(produto.codigo || '-') + '</code></td>' +
+          '<td>' + escapeHtml(produto.nome) + '</td>' +
+          '<td>' + unidade + '</td>' +
+          '<td>' + fmtBRL(produto.preco) + ' / ' + unidade + '</td>' +
+          '<td>' + fmtQuantidade(produto.quantidade) + ' ' + unidade + '</td>' +
+          '<td class="row-actions">' +
+            '<a class="btn btn-ghost btn-sm" href="' + urlProduto(editarProdutoBaseUrl, produto.id) + '">Editar</a>' +
+          '</td>' +
+        '</tr>'
+      );
+    }
+
+    if (entradaCodigoEstoque) {
+      entradaCodigoEstoque.addEventListener("keydown", function (evento) {
+        if (evento.key !== "Enter") {
+          return;
+        }
+        evento.preventDefault();
+        var codigo = entradaCodigoEstoque.value.trim();
+        entradaCodigoEstoque.value = "";
+        if (!codigo) {
+          return;
+        }
+
+        apitarEntradaEstoque();
+        var produto = produtosEntradaEstoquePorCodigo[codigo];
+        if (!produto) {
+          entradaEstoqueForm.classList.add("hidden");
+          entradaMensagemEstoque.textContent = "Produto não encontrado: " + codigo;
+          entradaMensagemEstoque.classList.add("message-error");
+          entradaCodigoEstoque.focus();
+          return;
+        }
+
+        mostrarEntradaEstoque(produto);
+      });
+    }
+
+    document.getElementById("btnLimparEntradaEstoque").addEventListener("click", limparEntradaEstoque);
+
+    var formProdutoAvulso = document.getElementById("formProdutoAvulso");
+    var avulsoProdutoUnidade = document.getElementById("avulsoProdutoUnidade");
+    var avulsoProdutoPrecoAjuda = document.getElementById("avulsoProdutoPrecoAjuda");
+    var produtosAvulsosBody = document.getElementById("produtosAvulsosBody");
+    var produtosBody = document.getElementById("produtosBody");
+    var proximoCodigoAvulso = document.getElementById("proximoCodigoAvulso");
+
+    function atualizarAjudaPrecoAvulso() {
+      if (!avulsoProdutoPrecoAjuda || !avulsoProdutoUnidade) {
+        return;
+      }
+      avulsoProdutoPrecoAjuda.textContent = avulsoProdutoUnidade.value === "kg" ? "por kg" : "por unidade";
+    }
+
+    if (avulsoProdutoUnidade) {
+      avulsoProdutoUnidade.addEventListener("change", atualizarAjudaPrecoAvulso);
+      atualizarAjudaPrecoAvulso();
+    }
+
+    if (formProdutoAvulso) {
+      formProdutoAvulso.addEventListener("submit", function (evento) {
+        evento.preventDefault();
+        var dadosForm = new FormData(formProdutoAvulso);
+        var botao = formProdutoAvulso.querySelector("button[type='submit']");
+        var textoOriginal = botao.textContent;
+        botao.disabled = true;
+        botao.textContent = "Cadastrando...";
+
+        fetch("/api/produtos/avulso", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nome: dadosForm.get("nome"),
+            unidade_venda: dadosForm.get("unidade_venda"),
+            preco: dadosForm.get("preco"),
+            quantidade: dadosForm.get("quantidade"),
+            estoque_minimo: dadosForm.get("estoque_minimo"),
+            categoria: dadosForm.get("categoria"),
+            perecivel: dadosForm.get("perecivel") === "on"
+          })
+        })
+        .then(function (resposta) {
+          return resposta.json().then(function (dados) {
+            if (!resposta.ok || !dados.sucesso) {
+              throw new Error(dados.mensagem || "Não foi possível cadastrar o produto.");
+            }
+            return dados;
+          });
+        })
+        .then(function (dados) {
+          registrarProdutoLocal(dados.produto);
+          if (produtosBody) {
+            var linhaVaziaPrincipal = produtosBody.querySelector(".empty-cell") ? produtosBody.querySelector(".empty-cell").closest("tr") : null;
+            if (linhaVaziaPrincipal && linhaVaziaPrincipal.id !== "produtosFiltroVazio") {
+              linhaVaziaPrincipal.remove();
+            }
+            var linhaFiltroVazio = document.getElementById("produtosFiltroVazio");
+            if (linhaFiltroVazio) {
+              linhaFiltroVazio.insertAdjacentHTML("beforebegin", htmlLinhaProduto(dados.produto));
+            } else {
+              produtosBody.insertAdjacentHTML("beforeend", htmlLinhaProduto(dados.produto));
+            }
+          }
+          if (produtosAvulsosBody) {
+            var vazioAvulso = document.getElementById("produtosAvulsosVazio");
+            if (vazioAvulso) {
+              vazioAvulso.remove();
+            }
+            produtosAvulsosBody.insertAdjacentHTML("beforeend", htmlLinhaProdutoAvulso(dados.produto));
+          }
+          if (proximoCodigoAvulso) {
+            proximoCodigoAvulso.textContent = dados.proximo_codigo;
+          }
+          formProdutoAvulso.reset();
+          atualizarAjudaPrecoAvulso();
+          if (window.filtrarProdutosEstoque) {
+            window.filtrarProdutosEstoque();
+          }
+          if (window.abrirPopupApp) {
+            window.abrirPopupApp("Produto cadastrado", dados.mensagem);
+          }
+        })
+        .catch(function (erro) {
+          if (window.abrirPopupApp) {
+            window.abrirPopupApp("Erro no cadastro", erro.message);
+          } else {
+            alert(erro.message);
+          }
+        })
+        .finally(function () {
+          botao.disabled = false;
+          botao.textContent = textoOriginal;
+        });
+      });
+    }
+
+    document.addEventListener("submit", function (evento) {
+      var form = evento.target.closest(".js-excluir-produto");
+      if (!form) {
+        return;
+      }
+      evento.preventDefault();
+      var botao = form.querySelector("button[type='submit']");
+      botao.disabled = true;
+      fetch(form.action, {
+        method: "POST",
+        headers: { "X-Requested-With": "XMLHttpRequest" }
+      })
+      .then(function (resposta) {
+        return resposta.json().then(function (dados) {
+          if (!resposta.ok || !dados.sucesso) {
+            throw new Error(dados.mensagem || "Não foi possível excluir o produto.");
+          }
+          return dados;
+        });
+      })
+      .then(function (dados) {
+        var linha = form.closest("tr");
+        var produtoId = linha ? linha.dataset.produtoId : null;
+        if (produtoId) {
+          var avulsoLinha = document.getElementById("avulsoProduto-" + produtoId);
+          if (avulsoLinha) {
+            avulsoLinha.remove();
+          }
+          produtosEntradaEstoque = produtosEntradaEstoque.filter(function (produto) {
+            if (String(produto.id) === String(produtoId) && produto.codigo) {
+              delete produtosEntradaEstoquePorCodigo[String(produto.codigo).trim()];
+            }
+            return String(produto.id) !== String(produtoId);
+          });
+        }
+        if (linha) {
+          linha.remove();
+        }
+        if (window.filtrarProdutosEstoque) {
+          window.filtrarProdutosEstoque();
+        }
+        if (window.abrirPopupApp) {
+          window.abrirPopupApp("Produto excluído", dados.mensagem);
+        }
+      })
+      .catch(function (erro) {
+        botao.disabled = false;
+        if (window.abrirPopupApp) {
+          window.abrirPopupApp("Erro ao excluir", erro.message);
+        } else {
+          alert(erro.message);
+        }
+      });
+    });
+
+    // ==========================================================================
+    // Lógica para Importação de XML
+    // ==========================================================================
+    var xmlItens = [];
+
+    var xmlDropzone = document.getElementById("xmlDropzone");
+    var arquivoXml = document.getElementById("arquivoXml");
+    var xmlMetadataCard = document.getElementById("xmlMetadataCard");
+    var xmlPreviewContainer = document.getElementById("xmlPreviewContainer");
+    var corpoTabelaXML = document.getElementById("corpoTabelaXML");
+    var btnLimparXML = document.getElementById("btnLimparXML");
+    var btnConfirmarEntrada = document.getElementById("btnConfirmarEntrada");
+    var selecionarTodosXml = document.getElementById("selecionarTodosXml");
+    var xmlImportInfo = document.getElementById("xmlImportInfo");
+
+    if (xmlDropzone && arquivoXml) {
+      // Eventos de Drag & Drop
+      xmlDropzone.addEventListener("dragover", function (evento) {
+        evento.preventDefault();
+        xmlDropzone.classList.add("dragover");
+      });
+
+      xmlDropzone.addEventListener("dragleave", function () {
+        xmlDropzone.classList.remove("dragover");
+      });
+
+      xmlDropzone.addEventListener("drop", function (evento) {
+        evento.preventDefault();
+        xmlDropzone.classList.remove("dragover");
+        var arquivos = evento.dataTransfer.files;
+        if (arquivos.length > 0) {
+          arquivoXml.files = arquivos;
+          processarArquivoXml(arquivos[0]);
+        }
+      });
+
+      arquivoXml.addEventListener("change", function (evento) {
+        var arquivo = evento.target.files[0];
+        if (arquivo) {
+          processarArquivoXml(arquivo);
+        }
+      });
+    }
+
+    function processarArquivoXml(arquivo) {
+      if (!arquivo.name.toLowerCase().endsWith(".xml")) {
+        alert("Por favor, selecione apenas arquivos XML da Nota Fiscal.");
+        return;
+      }
+      var leitor = new FileReader();
+      leitor.onload = function (e) {
+        var conteudoXML = e.target.result;
+        processarConteudoXML(conteudoXML);
+      };
+      leitor.readAsText(arquivo);
+    }
+
+    function processarConteudoXML(textoXML) {
+      try {
+        var parser = new DOMParser();
+        var xmlDoc = parser.parseFromString(textoXML, "text/xml");
+
+        // Validação básica se é um XML de NF-e
+        var infNFe = xmlDoc.getElementsByTagName("infNFe")[0];
+        if (!infNFe) {
+          alert("O arquivo XML fornecido não parece ser uma Nota Fiscal Eletrônica (NF-e) válida.");
+          return;
+        }
+
+        // Extrai metadados da Nota Fiscal
+        var chave = infNFe.getAttribute("Id") ? infNFe.getAttribute("Id").replace("NFe", "") : "Não encontrada";
+        
+        var emitenteNode = xmlDoc.getElementsByTagName("emit")[0];
+        var emitente = emitenteNode ? (emitenteNode.getElementsByTagName("xNome")[0]?.textContent || "Não informado") : "Não informado";
+        var cnpj = emitenteNode ? (emitenteNode.getElementsByTagName("CNPJ")[0]?.textContent || "Não informado") : "Não informado";
+        if (cnpj !== "Não informado") {
+          // Formata CNPJ: 00.000.000/0000-00
+          cnpj = cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+        }
+
+        var ideNode = xmlDoc.getElementsByTagName("ide")[0];
+        var dataEmissaoRaw = ideNode ? (ideNode.getElementsByTagName("dhEmi")[0]?.textContent || ideNode.getElementsByTagName("dEmi")[0]?.textContent || "") : "";
+        var dataEmissao = "-";
+        if (dataEmissaoRaw) {
+          dataEmissao = new Date(dataEmissaoRaw).toLocaleString("pt-BR");
+        }
+
+        var totalNode = xmlDoc.getElementsByTagName("total")[0];
+        var totalNF = totalNode ? (totalNode.getElementsByTagName("ICMSTot")[0]?.getElementsByTagName("vNF")[0]?.textContent || "0.00") : "0.00";
+        var totalNfFormatado = "R$ " + parseFloat(totalNF).toFixed(2).replace(".", ",");
+
+        // Exibe metadados no card
+        document.getElementById("xmlChaveAcesso").textContent = chave;
+        document.getElementById("xmlEmitente").textContent = emitente;
+        document.getElementById("xmlCNPJEmitente").textContent = cnpj;
+        document.getElementById("xmlDataEmissao").textContent = dataEmissao;
+        document.getElementById("xmlValorTotal").textContent = totalNfFormatado;
+
+        xmlMetadataCard.classList.remove("hidden");
+
+        // Processa os itens da nota
+        var itensXML = xmlDoc.getElementsByTagName("det");
+        corpoTabelaXML.innerHTML = "";
+        xmlItens = [];
+
+        for (var i = 0; i < itensXML.length; i++) {
+          var det = itensXML[i];
+          var prod = det.getElementsByTagName("prod")[0];
+          if (!prod) continue;
+
+          var codigo = prod.getElementsByTagName("cEAN")[0]?.textContent || "";
+          if ((!codigo || codigo.trim() === "" || codigo.trim() === "SEM GTIN") && prod.getElementsByTagName("cEANTrib")[0]) {
+            var trib = prod.getElementsByTagName("cEANTrib")[0].textContent;
+            if (trib && trib.trim() !== "" && trib.trim() !== "SEM GTIN") {
+              codigo = trib;
+            }
+          }
+          codigo = codigo.trim();
+
+          var nome = prod.getElementsByTagName("xProd")[0]?.textContent || "Nome não encontrado";
+          var quantidade = parseFloat(prod.getElementsByTagName("qCom")[0]?.textContent || "0");
+          var custo = parseFloat(prod.getElementsByTagName("vUnCom")[0]?.textContent || "0");
+
+          // Verifica se o produto já existe no sistema
+          var prodExistente = null;
+          var normalizedCodigo = (codigo && codigo !== "SEM GTIN" && codigo !== "Sem Código") ? codigo : null;
+          
+          if (normalizedCodigo) {
+            prodExistente = produtosEntradaEstoquePorCodigo[normalizedCodigo];
+          }
+          if (!prodExistente) {
+            // Tenta buscar por nome quando o código não veio ou não bateu com o cadastro.
+            prodExistente = produtosEntradaEstoque.find(function (p) {
+              return String(p.nome).trim().toLowerCase() === String(nome).trim().toLowerCase();
+            });
+          }
+
+          var isNovo = !prodExistente;
+          var precoVendaSugerido = isNovo ? (custo * 1.30).toFixed(2) : prodExistente.preco.toFixed(2);
+          var categoriaDefault = isNovo ? "" : (prodExistente.categoria || "");
+          var estoqueMinimoDefault = isNovo ? "5" : prodExistente.estoque_minimo;
+          var perecivelDefault = isNovo ? false : prodExistente.perecivel;
+
+          xmlItens.push({
+            codigo: (codigo && codigo !== "SEM GTIN") ? codigo : "Sem Código",
+            nome: nome,
+            quantidade: quantidade,
+            custo: custo,
+            isNovo: isNovo,
+            prodExistente: prodExistente
+          });
+
+          var index = xmlItens.length - 1;
+
+          var statusBadge = isNovo 
+            ? '<span class="badge-status novo">★ Novo</span>' 
+            : '<span class="badge-status cadastrado">✓ Cadastrado</span>';
+
+          var barcodeDisplay = (codigo && codigo !== "SEM GTIN") ? codigo : "Sem Código";
+          var barcodeInput = isNovo 
+            ? '<input type="text" class="table-input-compact xml-item-codigo" value="' + barcodeDisplay + '" />'
+            : '<input type="text" class="table-input-compact xml-item-codigo" value="' + barcodeDisplay + '" readonly style="background: var(--surface-2); border: 0;" />';
+
+          var helperText = !isNovo 
+            ? '<small style="display:block; color:var(--muted)">No sistema: <strong>' + prodExistente.nome + '</strong> (' + prodExistente.quantidade + ' un. em estoque)</small>'
+            : '<small style="display:block; color:var(--muted)">Novo cadastro a ser criado</small>';
+
+          var linha = document.createElement("tr");
+          linha.dataset.status = isNovo ? "novo" : "cadastrado";
+          linha.dataset.nome = nome.toLowerCase();
+          linha.dataset.codigo = barcodeDisplay.toLowerCase();
+          linha.innerHTML = 
+            '<td class="table-checkbox-col">' +
+              '<input type="checkbox" class="xml-item-importar" data-index="' + index + '" checked />' +
+            '</td>' +
+            '<td>' + statusBadge + '</td>' +
+            '<td>' + barcodeInput + '</td>' +
+            '<td>' +
+              '<input type="text" class="xml-item-nome" value="' + nome + '" style="width: 100%; border: 0; background: transparent; font-weight: bold; color: var(--text);" />' +
+              helperText +
+            '</td>' +
+            '<td><strong>' + fmtQuantidade(quantidade) + '</strong></td>' +
+            '<td>R$ ' + custo.toFixed(2).replace(".", ",") + '</td>' +
+            '<td>' +
+              '<input type="number" step="0.01" min="0" class="table-input-compact xml-item-preco" value="' + precoVendaSugerido + '" ' + (isNovo ? 'style="border: 1px solid var(--warning-border); background: #fffdf6;"' : '') + ' />' +
+            '</td>' +
+            '<td>' +
+              '<input type="text" list="categoriasDatalist" class="table-input-compact xml-item-categoria" value="' + categoriaDefault + '" placeholder="Geral" style="width: 100%;" />' +
+            '</td>' +
+            '<td>' +
+              '<input type="number" min="0" class="table-input-compact xml-item-estoque-min" value="' + estoqueMinimoDefault + '" style="width: 60px;" />' +
+            '</td>' +
+            '<td style="text-align: center;">' +
+              '<input type="checkbox" class="xml-item-perecivel" ' + (perecivelDefault ? 'checked' : '') + ' style="width: 16px; height: 16px; margin: 0 auto;" />' +
+            '</td>';
+
+          corpoTabelaXML.appendChild(linha);
+        }
+
+        xmlPreviewContainer.classList.remove("hidden");
+        atualizarContadorItensXml();
+        filtrarItensXml();
+
+      } catch (err) {
+        console.error("Erro ao processar o XML:", err);
+        alert("Ocorreu um erro ao processar o conteúdo do arquivo XML. Verifique se o arquivo está corrompido.");
+      }
+    }
+
+    function atualizarContadorItensXml() {
+      if (!xmlImportInfo) return;
+      var total = document.querySelectorAll(".xml-item-importar").length;
+      var selecionados = document.querySelectorAll(".xml-item-importar:checked").length;
+      xmlImportInfo.textContent = selecionados + " de " + total + " item(ns) selecionado(s) para importação";
+    }
+
+    if (corpoTabelaXML) {
+      corpoTabelaXML.addEventListener("change", function (e) {
+        if (e.target.classList.contains("xml-item-importar")) {
+          atualizarContadorItensXml();
+          filtrarItensXml();
+        }
+      });
+    }
+
+    if (selecionarTodosXml) {
+      selecionarTodosXml.addEventListener("change", function () {
+        var checkboxes = document.querySelectorAll(".xml-item-importar");
+        checkboxes.forEach(function (cb) {
+          cb.checked = selecionarTodosXml.checked;
+        });
+        atualizarContadorItensXml();
+        filtrarItensXml();
+      });
+    }
+
+    if (btnLimparXML) {
+      btnLimparXML.addEventListener("click", function () {
+        if (arquivoXml) {
+          arquivoXml.value = "";
+        }
+        xmlMetadataCard.classList.add("hidden");
+        xmlPreviewContainer.classList.add("hidden");
+        corpoTabelaXML.innerHTML = "";
+        xmlItens = [];
+      });
+    }
+
+    if (btnConfirmarEntrada) {
+      btnConfirmarEntrada.addEventListener("click", function () {
+        var linhas = document.querySelectorAll("#corpoTabelaXML tr");
+        var itensImportar = [];
+
+        linhas.forEach(function (linha) {
+          var checkbox = linha.querySelector(".xml-item-importar");
+          if (checkbox && checkbox.checked) {
+            var index = parseInt(checkbox.dataset.index);
+            var itemOriginal = xmlItens[index];
+
+            var codigo = linha.querySelector(".xml-item-codigo").value.trim();
+            var nome = linha.querySelector(".xml-item-nome").value.trim();
+            var preco = parseFloat(linha.querySelector(".xml-item-preco").value || "0");
+            var categoria = linha.querySelector(".xml-item-categoria").value.trim();
+            var estoqueMinimo = parseInt(linha.querySelector(".xml-item-estoque-min").value || "5");
+            var perecivel = linha.querySelector(".xml-item-perecivel").checked;
+
+            itensImportar.push({
+              codigo: codigo,
+              nome: nome,
+              quantidade: itemOriginal.quantidade,
+              custo: itemOriginal.custo,
+              preco: preco,
+              categoria: categoria,
+              estoque_minimo: estoqueMinimo,
+              perecivel: perecivel,
+              importar: true
+            });
+          }
+        });
+
+        if (itensImportar.length === 0) {
+          alert("Por favor, selecione pelo menos um item da tabela para importar.");
+          return;
+        }
+
+        btnConfirmarEntrada.disabled = true;
+        btnConfirmarEntrada.textContent = "Gravando no banco de dados...";
+
+        fetch("/api/estoque/importar-xml", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ itens: itensImportar })
+        })
+        .then(function (res) {
+          return res.json();
+        })
+        .then(function (data) {
+          if (data.sucesso) {
+            // Recarrega a página para que as mensagens flash do Flask apareçam
+            window.location.reload();
+          } else {
+            alert("Erro na importação: " + (data.mensagem || "Erro desconhecido"));
+            btnConfirmarEntrada.disabled = false;
+            btnConfirmarEntrada.textContent = "Confirmar e Salvar no Estoque";
+          }
+        })
+        .catch(function (err) {
+          console.error("Erro ao enviar fetch:", err);
+          alert("Ocorreu um erro de rede ao tentar salvar os itens.");
+          btnConfirmarEntrada.disabled = false;
+          btnConfirmarEntrada.textContent = "Confirmar e Salvar no Estoque";
+        });
+      });
+    }
+
+    // ==========================================================================
+    // Filtro retrátil para itens XML
+    // ==========================================================================
+    var filtroXmlBusca = document.getElementById("filtroXmlBusca");
+    var filtroXmlStatus = document.getElementById("filtroXmlStatus");
+    var filtroXmlImportacao = document.getElementById("filtroXmlImportacao");
+    var btnLimparFiltrosXml = document.getElementById("btnLimparFiltrosXml");
+
+    function filtrarItensXml() {
+      if (!corpoTabelaXML) return;
+      var busca = (filtroXmlBusca ? filtroXmlBusca.value : "").toLowerCase().trim();
+      var status = filtroXmlStatus ? filtroXmlStatus.value : "todos";
+      var importacao = filtroXmlImportacao ? filtroXmlImportacao.value : "todos";
+
+      var linhas = corpoTabelaXML.querySelectorAll("tr");
+      linhas.forEach(function (linha) {
+        var nomeRow = linha.dataset.nome || "";
+        var codigoRow = linha.dataset.codigo || "";
+        var statusRow = linha.dataset.status || "";
+        var cb = linha.querySelector(".xml-item-importar");
+        var selecionado = cb ? cb.checked : true;
+
+        var okBusca = !busca || nomeRow.indexOf(busca) !== -1 || codigoRow.indexOf(busca) !== -1;
+        var okStatus = status === "todos" || statusRow === status;
+        var okImportacao = importacao === "todos" || (importacao === "sim" && selecionado) || (importacao === "nao" && !selecionado);
+
+        linha.style.display = (okBusca && okStatus && okImportacao) ? "" : "none";
+      });
+    }
+
+    [filtroXmlBusca, filtroXmlStatus, filtroXmlImportacao].forEach(function (el) {
+      if (el) {
+        el.addEventListener("input", filtrarItensXml);
+        el.addEventListener("change", filtrarItensXml);
+      }
+    });
+
+    if (btnLimparFiltrosXml) {
+      btnLimparFiltrosXml.addEventListener("click", function () {
+        if (filtroXmlBusca) filtroXmlBusca.value = "";
+        if (filtroXmlStatus) filtroXmlStatus.value = "todos";
+        if (filtroXmlImportacao) filtroXmlImportacao.value = "todos";
+        filtrarItensXml();
+      });
+<<<<<<< HEAD
+    }
+=======
+    }
+>>>>>>> d1e88482ae9b99139c7c92b99215a765b095ce41
+    </script>
+{% endblock %}

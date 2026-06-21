@@ -1,0 +1,177 @@
+{% extends 'modelo.html' %}
+{% block conteudo %}
+  <div class="view-header">
+    <h2>{{ 'Editar produto' if produto else 'Novo produto' }}</h2>
+    <a class="btn btn-ghost" href="{{ url_for('produtos') }}">Voltar</a>
+  </div>
+
+  <div class="form-page-grid">
+    <form method="post" id="formProduto" class="panel form-grid product-form">
+      <label>
+        Nome
+        <input type="text" name="nome" value="{{ produto.nome if produto else '' }}" required>
+      </label>
+
+      <label>
+        Código de barras
+        <input id="codigo-barras" type="text" name="codigo" value="{{ produto.codigo if produto else '' }}" autofocus autocomplete="off" placeholder="Leia ou digite o código">
+      </label>
+
+      <label>
+        Formato
+        <select name="unidade_venda" id="produtoUnidadeVenda">
+          <option value="un" {% if not produto or produto.unidade_venda != 'kg' %}selected{% endif %}>Unidade</option>
+          <option value="kg" {% if produto and produto.unidade_venda == 'kg' %}selected{% endif %}>Peso (kg)</option>
+        </select>
+      </label>
+
+      <label>
+        Preço
+        <input type="text" name="preco" value="{{ '%.2f'|format(produto.preco) if produto else '' }}" required>
+        <small id="produtoPrecoAjuda" class="field-hint">por unidade</small>
+      </label>
+
+      <label>
+        Quantidade em estoque
+        <input type="number" name="quantidade" min="0" step="0.001" value="{{ produto.quantidade if produto else 0 }}" required>
+      </label>
+
+      <label>
+        Estoque mínimo
+        <input type="number" name="estoque_minimo" min="0" step="0.001" value="{{ produto.estoque_minimo if produto else 5 }}" required>
+      </label>
+
+      <label>
+        Categoria
+        <select name="categoria">
+          <option value="">Sem categoria</option>
+          {% for categoria in categorias %}
+            <option value="{{ categoria }}" {% if produto and produto.categoria == categoria %}selected{% endif %}>{{ categoria }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label class="check-row full">
+        <input type="checkbox" name="perecivel" {% if produto and produto.perecivel %}checked{% endif %}>
+        Produto perecível
+      </label>
+
+      <label class="check-row full">
+        <input type="checkbox" name="codigo_gerado" {% if produto and produto.codigo_gerado %}checked{% endif %}>
+        Produto sem código de barras
+      </label>
+
+      <div class="form-actions">
+        <a class="btn btn-ghost" href="{{ url_for('produtos') }}">Cancelar</a>
+        <button class="btn btn-primary" type="submit">Salvar</button>
+      </div>
+    </form>
+
+    <section class="panel category-manager">
+      <h3 class="panel-title">Categorias</h3>
+      {% if categorias %}
+        <ul class="category-list">
+          {% for categoria in categorias %}
+            <li>
+              <span>{{ categoria }}</span>
+              <form method="post" action="{{ url_for('excluir_categoria') }}" onsubmit="return confirm('Apagar esta categoria dos produtos?');">
+                <input type="hidden" name="categoria" value="{{ categoria }}">
+                <input type="hidden" name="proximo" value="{{ request.path }}">
+                <button class="btn btn-danger btn-sm" type="submit">Apagar</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted-message">Nenhuma categoria cadastrada.</p>
+      {% endif %}
+
+      <label class="nova-categoria-box">
+        Nova categoria
+        <input form="formProduto" type="text" name="categoria_nova" placeholder="Preencha somente se for criar uma nova categoria">
+      </label>
+    </section>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    function apitarLeitorProduto() {
+      var AudioContexto = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContexto) {
+        return;
+      }
+      var contexto = new AudioContexto();
+      var oscilador = contexto.createOscillator();
+      var ganho = contexto.createGain();
+      oscilador.type = "square";
+      oscilador.frequency.value = 880;
+      ganho.gain.value = 0.07;
+      oscilador.connect(ganho);
+      ganho.connect(contexto.destination);
+      oscilador.start();
+      oscilador.stop(contexto.currentTime + 0.15);
+    }
+
+    document.getElementById("codigo-barras").addEventListener("keydown", function (evento) {
+      if (evento.key === "Enter" && this.value.trim()) {
+        evento.preventDefault();
+        apitarLeitorProduto();
+      }
+    });
+
+    var formProduto = document.getElementById("formProduto");
+    var produtoUnidadeVenda = document.getElementById("produtoUnidadeVenda");
+    var produtoPrecoAjuda = document.getElementById("produtoPrecoAjuda");
+
+    function atualizarAjudaPrecoProduto() {
+      if (!produtoUnidadeVenda || !produtoPrecoAjuda) {
+        return;
+      }
+      produtoPrecoAjuda.textContent = produtoUnidadeVenda.value === "kg" ? "por kg" : "por unidade";
+    }
+
+    if (produtoUnidadeVenda) {
+      produtoUnidadeVenda.addEventListener("change", atualizarAjudaPrecoProduto);
+      atualizarAjudaPrecoProduto();
+    }
+
+    formProduto.addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      var botao = formProduto.querySelector("button[type='submit']");
+      var textoOriginal = botao.textContent;
+      botao.disabled = true;
+      botao.textContent = "Salvando...";
+
+      fetch(formProduto.action || window.location.href, {
+        method: "POST",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        body: new FormData(formProduto)
+      })
+      .then(function (resposta) {
+        return resposta.json().then(function (dados) {
+          if (!resposta.ok || !dados.sucesso) {
+            throw new Error(dados.mensagem || "Não foi possível salvar o produto.");
+          }
+          return dados;
+        });
+      })
+      .then(function (dados) {
+        if (window.abrirPopupApp) {
+          window.abrirPopupApp(dados.mensagem, dados.mensagem);
+        }
+      })
+      .catch(function (erro) {
+        if (window.abrirPopupApp) {
+          window.abrirPopupApp("Erro ao salvar", erro.message);
+        } else {
+          alert(erro.message);
+        }
+      })
+      .finally(function () {
+        botao.disabled = false;
+        botao.textContent = textoOriginal;
+      });
+    });
+  </script>
+{% endblock %}

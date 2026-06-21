@@ -1,0 +1,117 @@
+{% extends 'modelo.html' %}
+{% block conteudo %}
+  <div class="view-header">
+    <h2>Editar compra</h2>
+    <a class="btn btn-ghost" href="{{ url_for('relatorios') }}">Voltar</a>
+  </div>
+
+  <form method="post" class="panel edit-sale-form">
+    <div class="form-grid compact-form">
+      <label>
+        Data e horário
+        <input type="datetime-local" name="criada_em" value="{{ venda.criada_em.strftime('%Y-%m-%dT%H:%M') }}" required>
+      </label>
+      <label>
+        CPF na nota
+        <input type="text" name="cpf_nota" value="{{ venda.cpf_nota or '' }}" placeholder="Opcional">
+      </label>
+      <label>
+        Forma de pagamento
+        <select id="formaPagamentoHistorico" name="forma_pagamento">
+          <option value="Não informado" {% if venda.forma_pagamento == 'Não informado' %}selected{% endif %}>Não informado</option>
+          {% for forma in formas_pagamento %}
+            <option value="{{ forma }}" {% if venda.forma_pagamento == forma %}selected{% endif %}>{{ forma }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <h3 class="panel-title">Itens da compra</h3>
+    <input type="hidden" name="total_linhas" value="{{ venda.itens|length }}">
+    <div class="items-wrap edit-items-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Quantidade</th>
+            <th>Valor unitário</th>
+            <th>Remover</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in venda.itens %}
+            <tr>
+              <td>
+                {% if item.produto %}
+                  {{ item.produto.nome }}
+                  <input type="hidden" name="item_{{ loop.index0 }}_tipo" value="produto">
+                  <input type="hidden" name="item_{{ loop.index0 }}_produto_id" value="{{ item.produto.id }}">
+                  <input type="hidden" name="item_{{ loop.index0 }}_nome" value="{{ item.produto.nome }}">
+                {% else %}
+                  <input type="hidden" name="item_{{ loop.index0 }}_tipo" value="avulso">
+                  <input type="text" name="item_{{ loop.index0 }}_nome" value="{{ item.nome_avulso or '' }}" required>
+                {% endif %}
+              </td>
+              <td>
+                <input type="number" name="item_{{ loop.index0 }}_quantidade" min="1" value="{{ item.quantidade }}" required>
+              </td>
+              <td>
+                <input type="text" name="item_{{ loop.index0 }}_preco" value="{{ '%.2f'|format(item.preco_unitario) }}" required>
+              </td>
+              <td>
+                <label class="check-row compact-check">
+                  <input type="checkbox" name="item_{{ loop.index0 }}_remover">
+                  Remover
+                </label>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="edit-add-grid">
+      <section class="panel nested-panel">
+        <h3 class="panel-title">Adicionar produto</h3>
+        <label>
+          Produto
+          <select name="novo_produto_id">
+            <option value="">Selecione</option>
+            {% for produto in produtos %}
+              <option value="{{ produto.id }}">{{ produto.nome }} - estoque {{ produto.quantidade }} - {{ produto.preco|moeda }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          Quantidade
+          <input type="number" name="novo_produto_quantidade" min="0" value="0">
+        </label>
+        <label>
+          Valor unitário
+          <input type="text" name="novo_produto_preco" placeholder="Em branco usa preço atual">
+        </label>
+      </section>
+
+      <section class="panel nested-panel">
+        <h3 class="panel-title">Adicionar avulso</h3>
+        <label>
+          Nome
+          <input type="text" name="novo_avulso_nome" placeholder="Nome do item">
+        </label>
+        <label>
+          Quantidade
+          <input type="number" name="novo_avulso_quantidade" min="0" value="0">
+        </label>
+        <label>
+          Valor unitário
+          <input type="text" name="novo_avulso_preco" placeholder="0,00">
+        </label>
+      </section>
+    </div>
+
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{{ url_for('relatorios') }}">Cancelar</a>
+      <button class="btn btn-primary" type="submit">Salvar alterações</button>
+    </div>
+  </form>
+{% endblock %}

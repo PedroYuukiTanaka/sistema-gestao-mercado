@@ -1,0 +1,93 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mercado Modelo</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('produtos') }}" aria-label="Mercado Modelo">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-copy">
+          <strong>MERCADO</strong>
+          <small>MODELO</small>
+        </span>
+      </a>
+
+      <nav class="tabs" aria-label="Menu principal">
+        <a class="tab {{ 'active' if request.endpoint in ['produtos', 'adicionar_produto', 'editar_produto', 'registrar_entrada_estoque'] else '' }}" href="{{ url_for('produtos') }}">Estoque</a>
+        <a class="tab {{ 'active' if request.endpoint == 'nova_venda' else '' }}" href="{{ url_for('nova_venda') }}">Caixa</a>
+        <a class="tab {{ 'active' if request.endpoint in ['relatorios', 'editar_venda', 'cupom_venda'] else '' }}" href="{{ url_for('relatorios') }}">Relatórios</a>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="delivery">
+          <span>Delivery</span>
+          <strong>(11) 99999-9999</strong>
+        </div>
+        <button id="btnNotif" class="notif-btn" type="button" aria-label="Notificações">
+          !
+          <span id="notifBadge" class="badge {{ '' if produtos_alerta_global else 'hidden' }}">{{ produtos_alerta_global|length }}</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      {% if produtos_alerta_global %}
+        <div class="notice warning">
+          <strong>Alerta de estoque:</strong>
+          {{ produtos_alerta_global|length }} produto(s) chegaram no estoque mínimo.
+          <a href="{{ url_for('relatorios') }}">Ver produtos</a>
+        </div>
+      {% endif %}
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div style="position: fixed; top: 130px; left: 25px; z-index: 1000; font-family: sans-serif;">
+            {% for category, message in messages %}
+              <div style="padding: 12px 20px; border-radius: 8px; margin-bottom: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); font-weight: bold;
+                {% if category == 'success' %} background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; {% else %} background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; {% endif %}">
+                {{ message }}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block conteudo %}{% endblock %}
+    </main>
+
+    <aside id="notifDrawer" class="drawer" aria-label="Notificações">
+      <div class="drawer-head">
+        <h3>Notificações</h3>
+        <button id="closeNotif" class="icon-btn" type="button" aria-label="Fechar">x</button>
+      </div>
+      <ul class="notif-list">
+        {% for produto in produtos_alerta_global %}
+          <li class="warn">
+            <div><strong>{{ produto.nome }}</strong> chegou ao estoque mínimo.</div>
+            <small>{{ produto.quantidade }} em estoque / mínimo {{ produto.estoque_minimo }}</small>
+          </li>
+        {% endfor %}
+        {% if not produtos_alerta_global %}
+          <li class="notif-empty">Sem notificações</li>
+        {% endif %}
+      </ul>
+    </aside>
+    <div id="drawerBackdrop" class="backdrop hidden"></div>
+
+    <div id="appModal" class="app-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appModalTitle">
+      <section class="app-modal-card">
+        <h3 id="appModalTitle" class="app-modal-title">Atualização</h3>
+        <p id="appModalMessage" class="app-modal-body">Ação concluída.</p>
+        <button id="appModalClose" class="btn btn-primary" type="button">Fechar</button>
+      </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='interface.js') }}" defer></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
+

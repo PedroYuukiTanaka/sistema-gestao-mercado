@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Ambiente local
+.env
+.env.*
+.venv/
+venv/
+
+# Banco local e dados de execução
+instancia/*.db
+instance/*.db
+
+# Arquivos do sistema/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

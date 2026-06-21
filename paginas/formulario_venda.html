@@ -1,0 +1,700 @@
+{% extends 'modelo.html' %}
+{% block conteudo %}
+  <div class="view-header">
+    <h2>Caixa</h2>
+    {% if produtos %}
+      <button type="button" class="btn btn-ghost" id="telaCheia">Tela cheia</button>
+    {% endif %}
+  </div>
+
+  {% if venda_para_imprimir %}
+    <div class="notice sucesso">
+      Venda registrada. <a id="linkCupom" href="{{ url_for('cupom_venda', venda_id=venda_para_imprimir) }}" target="_blank">Abrir impressão da nota</a>
+    </div>
+  {% endif %}
+
+  {% if not produtos %}
+    <section class="panel empty-panel">
+      <p>Nenhum produto cadastrado. Cadastre produtos antes de vender.</p>
+      <a class="btn btn-primary" href="{{ url_for('adicionar_produto') }}">Cadastrar produto</a>
+    </section>
+  {% else %}
+    <form method="post" id="formVenda" class="caixa-grid">
+      <input type="hidden" name="itens_json" id="itensJson">
+      <input type="hidden" name="acao" id="acaoVenda" value="salvar">
+      <input type="hidden" name="forma_pagamento" id="formaPagamentoVenda">
+      <input type="hidden" name="dinheiro_recebido" id="dinheiroRecebidoVenda">
+      <input type="hidden" name="troco" id="trocoVenda">
+
+      <section class="panel scanner-panel">
+        <label class="scanner-label" for="barcodeInput">Leitor de código de barras</label>
+        <div class="scanner-row">
+          <input id="barcodeInput" class="scanner-input" type="text" autocomplete="off" placeholder="ler código do item" autofocus>
+          <button id="addItemBtn" class="btn btn-primary btn-lg" type="button">Adicionar</button>
+          <button id="btnManual" class="btn btn-warning btn-lg" type="button">Adicionar sem leitor</button>
+          <button id="btnAvulso" class="btn btn-ghost btn-lg" type="button">Venda avulsa</button>
+        </div>
+
+        <div class="manual-row hidden" id="manualRow">
+          <input id="buscaProdutoManual" type="text" list="produtosManualDatalist" placeholder="Digite o nome do produto..." autocomplete="off">
+          <datalist id="produtosManualDatalist">
+            {% for produto in produtos %}
+              <option value="#{{ produto.id }} - {{ produto.nome }} - {{ produto.codigo or 'sem código' }} - {{ produto.preco|moeda }}"></option>
+            {% endfor %}
+          </datalist>
+          <input id="quantidadeManual" type="number" min="0.001" step="0.001" value="1" aria-label="Quantidade">
+          <button id="btnManualAdd" class="btn btn-success" type="button">Adicionar</button>
+          <button id="btnManualCancel" class="btn btn-ghost" type="button">Cancelar</button>
+        </div>
+
+        <div class="manual-row hidden" id="avulsoRow">
+          <input id="avulsoNome" type="text" list="produtosManualDatalist" placeholder="Produto cadastrado ou nome do item">
+          <input id="avulsoPreco" type="text" placeholder="Valor R$">
+          <input id="avulsoQuantidade" type="number" min="0.001" step="0.001" value="1" aria-label="Quantidade avulsa">
+          <select id="avulsoUnidade" aria-label="Formato do item avulso">
+            <option value="un">Un.</option>
+            <option value="kg">Kg</option>
+          </select>
+          <button id="btnAvulsoAdd" class="btn btn-success" type="button">Adicionar</button>
+          <button id="btnAvulsoCancel" class="btn btn-ghost" type="button">Cancelar</button>
+        </div>
+
+        <div class="items-wrap">
+          <table class="items-table">
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Qtd.</th>
+                <th>Unitário</th>
+                <th>Subtotal</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="cartBody">
+              <tr class="empty"><td colspan="5">ler código do item</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="panel totals-panel">
+        <div class="totals-header">Total da compra</div>
+        <div class="totals-value" id="totalValue">R$ 0,00</div>
+
+        <div class="totals-meta">
+          <div>
+            <span>Itens</span>
+            <strong id="totalItems">0</strong>
+          </div>
+          <div>
+            <span>Preço unitário</span>
+            <strong id="unitValue">R$ 0,00</strong>
+          </div>
+        </div>
+
+        <label class="cpf-field">
+          CPF na nota
+          <input type="text" name="cpf_nota" placeholder="Opcional">
+        </label>
+
+        <p id="saleMessage" class="muted-message"></p>
+
+        <div class="totals-actions">
+          <button class="btn btn-success btn-block" type="button" data-finalizar="salvar">Finalizar venda</button>
+          <button class="btn btn-primary btn-block" type="button" data-finalizar="imprimir">Finalizar e imprimir</button>
+          <button id="btnClearCart" class="btn btn-ghost btn-block" type="button">Limpar venda</button>
+          <a class="btn btn-ghost btn-block" href="{{ url_for('relatorios') }}">Relatórios</a>
+        </div>
+
+        <div class="shortcut-help" aria-label="Atalhos do caixa">
+          <strong>Atalhos</strong>
+          <div class="shortcut-grid">
+            <span><code>F1</code>Leitor</span>
+            <span><code>F2</code>Manual</span>
+            <span><code>F3</code>Avulsa</span>
+            <span><code>F4</code>Limpar</span>
+            <span><code>F7</code>Finalizar</span>
+            <span><code>F8</code>Imprimir</span>
+            <span><code>F9</code>Tela cheia</span>
+            <span><code>F10</code>Relatórios</span>
+          </div>
+        </div>
+      </aside>
+
+      <div id="paymentModal" class="modal-backdrop hidden">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+          <h3 id="paymentTitle" class="panel-title">Forma de pagamento</h3>
+          <div class="payment-options">
+            {% for forma in formas_pagamento %}
+              <button class="btn btn-ghost payment-option" type="button" data-pagamento="{{ forma }}">{{ forma }}</button>
+            {% endfor %}
+          </div>
+          <div class="form-actions">
+            <button id="btnPagamentoCancelar" class="btn btn-ghost" type="button">Cancelar</button>
+          </div>
+        </section>
+      </div>
+
+      <div id="cashModal" class="modal-backdrop hidden">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cashTitle">
+          <h3 id="cashTitle" class="panel-title">Pagamento em dinheiro</h3>
+          <label class="cash-field">
+            Valor recebido
+            <input id="cashReceivedInput" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex: 100,00">
+          </label>
+          <div class="cash-summary">
+            <p><span>Dinheiro</span><strong id="cashSummaryReceived">R$ 0,00</strong></p>
+            <p><span>Compra</span><strong id="cashSummaryTotal">R$ 0,00</strong></p>
+            <p><span>Troco</span><strong id="cashSummaryChange">R$ 0,00</strong></p>
+          </div>
+          <p id="cashMessage" class="muted-message"></p>
+          <div class="form-actions">
+            <button id="btnCashConfirm" class="btn btn-success" type="button">Confirmar pagamento</button>
+            <button id="btnCashCancel" class="btn btn-ghost" type="button">Voltar</button>
+          </div>
+        </section>
+      </div>
+
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  {% if produtos %}
+    <script>
+      var produtos = {{ produtos_json|tojson }};
+      var produtosPorCodigo = {};
+      var produtosPorId = {};
+      var cart = [];
+      var ultimoItem = null;
+
+      var cartBody = document.getElementById("cartBody");
+      var totalValue = document.getElementById("totalValue");
+      var totalItems = document.getElementById("totalItems");
+      var unitValue = document.getElementById("unitValue");
+      var barcodeInput = document.getElementById("barcodeInput");
+      var saleMessage = document.getElementById("saleMessage");
+      var itensJson = document.getElementById("itensJson");
+      var formVenda = document.getElementById("formVenda");
+      var acaoVenda = document.getElementById("acaoVenda");
+      var formaPagamentoVenda = document.getElementById("formaPagamentoVenda");
+      var dinheiroRecebidoVenda = document.getElementById("dinheiroRecebidoVenda");
+      var trocoVenda = document.getElementById("trocoVenda");
+      var paymentModal = document.getElementById("paymentModal");
+      var cashModal = document.getElementById("cashModal");
+      var cashReceivedInput = document.getElementById("cashReceivedInput");
+      var cashSummaryReceived = document.getElementById("cashSummaryReceived");
+      var cashSummaryTotal = document.getElementById("cashSummaryTotal");
+      var cashSummaryChange = document.getElementById("cashSummaryChange");
+      var cashMessage = document.getElementById("cashMessage");
+      var manualRow = document.getElementById("manualRow");
+      var avulsoRow = document.getElementById("avulsoRow");
+      var buscaProdutoManual = document.getElementById("buscaProdutoManual");
+      var quantidadeManual = document.getElementById("quantidadeManual");
+      var btnTelaCheia = document.getElementById("telaCheia");
+      var acaoPendente = "salvar";
+
+      produtos.forEach(function (produto) {
+        produtosPorId[produto.id] = produto;
+        if (produto.codigo) {
+          produtosPorCodigo[String(produto.codigo).trim()] = produto;
+        }
+      });
+
+      function fmtBRL(valor) {
+        return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      }
+
+      function fmtQuantidade(valor) {
+        var numero = Number(valor || 0);
+        if (Number.isInteger(numero)) {
+          return String(numero);
+        }
+        return numero.toFixed(3).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
+      }
+
+      function unidadeLabel(unidade) {
+        return unidade === "kg" ? "kg" : "un.";
+      }
+
+      function parseValor(valor) {
+        valor = String(valor || "").trim();
+        if (!valor) {
+          return 0;
+        }
+        if (valor.indexOf(",") >= 0 && valor.indexOf(".") >= 0) {
+          valor = valor.replace(/\./g, "").replace(",", ".");
+        } else {
+          valor = valor.replace(",", ".");
+        }
+        return Number(valor) || 0;
+      }
+
+      function escapeHtml(texto) {
+        return String(texto).replace(/[&<>"']/g, function (caractere) {
+          return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+          }[caractere];
+        });
+      }
+
+      function apitarLeitor() {
+        var AudioContexto = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContexto) {
+          return;
+        }
+        var contexto = new AudioContexto();
+        var oscilador = contexto.createOscillator();
+        var ganho = contexto.createGain();
+        oscilador.type = "square";
+        oscilador.frequency.value = 880;
+        ganho.gain.value = 0.07;
+        oscilador.connect(ganho);
+        ganho.connect(contexto.destination);
+        oscilador.start();
+        oscilador.stop(contexto.currentTime + 0.15);
+      }
+
+      function setMessage(texto, erro) {
+        saleMessage.textContent = texto || "";
+        saleMessage.classList.toggle("message-error", Boolean(erro));
+      }
+
+      function flashInputError() {
+        barcodeInput.classList.add("input-error");
+        setTimeout(function () {
+          barcodeInput.classList.remove("input-error");
+        }, 600);
+      }
+
+      function itemPayload(item) {
+        if (item.avulso) {
+          return { avulso: true, nome: item.nome, preco: item.preco, quantidade: item.qtd, unidade: item.unidade };
+        }
+        return { produto_id: item.id, quantidade: item.qtd };
+      }
+
+      function totalCarrinho() {
+        return cart.reduce(function (soma, item) {
+          return soma + item.preco * item.qtd;
+        }, 0);
+      }
+
+      function renderCart() {
+        if (!cart.length) {
+          cartBody.innerHTML = '<tr class="empty"><td colspan="5">ler código do item</td></tr>';
+        } else {
+          cartBody.innerHTML = cart.map(function (item, i) {
+            return (
+              "<tr>" +
+                "<td>" + escapeHtml(item.nome) + (item.avulso ? " <small>(avulso)</small>" : "") + "</td>" +
+                "<td><span class=\"qty-cell\">" +
+                  "<button type=\"button\" data-act=\"dec\" data-i=\"" + i + "\">-</button>" +
+                  "<strong>" + fmtQuantidade(item.qtd) + " " + unidadeLabel(item.unidade) + "</strong>" +
+                  "<button type=\"button\" data-act=\"inc\" data-i=\"" + i + "\">+</button>" +
+                "</span></td>" +
+                "<td>" + fmtBRL(item.preco) + "</td>" +
+                "<td>" + fmtBRL(item.preco * item.qtd) + "</td>" +
+                "<td><button type=\"button\" class=\"btn btn-ghost btn-sm\" data-act=\"rm\" data-i=\"" + i + "\">x</button></td>" +
+              "</tr>"
+            );
+          }).join("");
+        }
+
+        var total = totalCarrinho();
+        var qtd = cart.reduce(function (soma, item) {
+          return soma + Number(item.qtd || 0);
+        }, 0);
+
+        totalValue.textContent = fmtBRL(total);
+        totalItems.textContent = fmtQuantidade(qtd);
+        unitValue.textContent = ultimoItem ? fmtBRL(ultimoItem.preco) : "R$ 0,00";
+        itensJson.value = JSON.stringify(cart.map(itemPayload));
+
+        if (!qtd) {
+          setMessage("", false);
+        } else if (!saleMessage.classList.contains("message-error")) {
+          setMessage("", false);
+        }
+      }
+
+      function addProduto(produto, quantidade, veioDoLeitor) {
+        if (!produto || quantidade <= 0) {
+          return;
+        }
+
+        var item = cart.find(function (x) {
+          return !x.avulso && x.id === produto.id;
+        });
+        var qtdAtual = item ? item.qtd : 0;
+        if (qtdAtual + quantidade > produto.quantidade) {
+          setMessage("Estoque insuficiente para " + produto.nome + ".", true);
+          if (veioDoLeitor) {
+            apitarLeitor();
+          }
+          return;
+        }
+
+        if (item) {
+          item.qtd += quantidade;
+        } else {
+          item = { id: produto.id, nome: produto.nome, preco: produto.preco, qtd: quantidade, unidade: produto.unidade_venda || "un" };
+          cart.push(item);
+        }
+
+        ultimoItem = item;
+        if (veioDoLeitor) {
+          apitarLeitor();
+        }
+        setMessage("", false);
+        renderCart();
+      }
+
+      function addAvulso(nome, preco, quantidade, unidade) {
+        if (!nome || preco <= 0 || quantidade <= 0) {
+          setMessage("Informe nome, valor e quantidade da venda avulsa.", true);
+          return;
+        }
+        var item = { id: "avulso-" + Date.now(), nome: nome, preco: preco, qtd: quantidade, unidade: unidade || "un", avulso: true };
+        cart.push(item);
+        ultimoItem = item;
+        setMessage("", false);
+        renderCart();
+      }
+
+      function passoItem(item) {
+        return item.unidade === "kg" ? 0.001 : 1;
+      }
+
+      function addByBarcode() {
+        var code = barcodeInput.value.trim();
+        if (!code) {
+          return;
+        }
+
+        var produto = produtosPorCodigo[code];
+        barcodeInput.value = "";
+
+        if (!produto) {
+          setMessage("Produto não encontrado: " + code, true);
+          flashInputError();
+          apitarLeitor();
+          return;
+        }
+
+        addProduto(produto, 1, true);
+      }
+
+      function abrirPagamento(acao) {
+        if (!cart.length) {
+          setMessage("Leia ou adicione pelo menos um item.", true);
+          barcodeInput.focus();
+          return;
+        }
+        acaoPendente = acao || "salvar";
+        paymentModal.classList.remove("hidden");
+        var primeiroBotao = paymentModal.querySelector("button[data-pagamento]");
+        if (primeiroBotao) {
+          primeiroBotao.focus();
+        }
+      }
+
+      function fecharPagamento() {
+        paymentModal.classList.add("hidden");
+        barcodeInput.focus();
+      }
+
+      function atualizarResumoDinheiro() {
+        var recebido = parseValor(cashReceivedInput.value);
+        var total = totalCarrinho();
+        var troco = Math.max(0, recebido - total);
+        cashSummaryReceived.textContent = fmtBRL(recebido);
+        cashSummaryTotal.textContent = fmtBRL(total);
+        cashSummaryChange.textContent = fmtBRL(troco);
+
+        if (!cashReceivedInput.value.trim()) {
+          cashMessage.textContent = "";
+          cashMessage.classList.remove("message-error");
+        } else if (recebido < total) {
+          cashMessage.textContent = "Valor recebido menor que o total da compra.";
+          cashMessage.classList.add("message-error");
+        } else {
+          cashMessage.textContent = "";
+          cashMessage.classList.remove("message-error");
+        }
+      }
+
+      function abrirDinheiro() {
+        paymentModal.classList.add("hidden");
+        cashReceivedInput.value = "";
+        atualizarResumoDinheiro();
+        cashModal.classList.remove("hidden");
+        cashReceivedInput.focus();
+      }
+
+      function fecharDinheiro() {
+        cashModal.classList.add("hidden");
+        paymentModal.classList.remove("hidden");
+        cashMessage.textContent = "";
+        cashMessage.classList.remove("message-error");
+      }
+
+      function confirmarDinheiro() {
+        var recebido = parseValor(cashReceivedInput.value);
+        var total = totalCarrinho();
+        if (recebido < total) {
+          cashMessage.textContent = "Valor recebido menor que o total da compra.";
+          cashMessage.classList.add("message-error");
+          cashReceivedInput.focus();
+          return;
+        }
+
+        dinheiroRecebidoVenda.value = recebido.toFixed(2);
+        trocoVenda.value = (recebido - total).toFixed(2);
+        enviarVenda("Dinheiro");
+      }
+
+      function enviarVenda(formaPagamento) {
+        formaPagamentoVenda.value = formaPagamento;
+        if (formaPagamento !== "Dinheiro") {
+          dinheiroRecebidoVenda.value = "";
+          trocoVenda.value = "";
+        }
+        acaoVenda.value = acaoPendente;
+        itensJson.value = JSON.stringify(cart.map(itemPayload));
+        formVenda.submit();
+      }
+
+      function normalizarBusca(texto) {
+        return String(texto || "").trim().toLowerCase();
+      }
+
+      function rotuloProdutoManual(produto) {
+        return "#" + produto.id + " - " + produto.nome + " - " + (produto.codigo || "sem código") + " - " + fmtBRL(produto.preco);
+      }
+
+      function encontrarProdutoManual(valor) {
+        var busca = normalizarBusca(valor);
+        if (!busca) {
+          return null;
+        }
+
+        var idMatch = busca.match(/^#?(\d+)\s*-/);
+        if (idMatch && produtosPorId[Number(idMatch[1])]) {
+          return produtosPorId[Number(idMatch[1])];
+        }
+
+        return produtos.find(function (produto) {
+          return normalizarBusca(rotuloProdutoManual(produto)) === busca;
+        }) || produtos.find(function (produto) {
+          return normalizarBusca(produto.nome) === busca || normalizarBusca(produto.codigo) === busca;
+        }) || produtos.find(function (produto) {
+          var nome = normalizarBusca(produto.nome);
+          var codigo = normalizarBusca(produto.codigo);
+          var rotulo = normalizarBusca(rotuloProdutoManual(produto));
+          return nome.indexOf(busca) >= 0 || busca.indexOf(nome) >= 0 || (codigo && busca.indexOf(codigo) >= 0) || rotulo.indexOf(busca) >= 0;
+        }) || null;
+      }
+
+      function limparCarrinho() {
+        cart = [];
+        ultimoItem = null;
+        renderCart();
+        barcodeInput.focus();
+      }
+
+      function abrirManual() {
+        manualRow.classList.toggle("hidden");
+        avulsoRow.classList.add("hidden");
+        buscaProdutoManual.focus();
+      }
+
+      function abrirAvulso() {
+        avulsoRow.classList.toggle("hidden");
+        manualRow.classList.add("hidden");
+        document.getElementById("avulsoNome").focus();
+      }
+
+      function alternarTelaCheia() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen();
+        }
+      }
+
+      document.getElementById("addItemBtn").addEventListener("click", addByBarcode);
+      barcodeInput.addEventListener("keydown", function (evento) {
+        if (evento.key === "Enter") {
+          evento.preventDefault();
+          addByBarcode();
+        }
+      });
+
+      cartBody.addEventListener("click", function (evento) {
+        var btn = evento.target.closest("button[data-act]");
+        if (!btn) {
+          return;
+        }
+
+        var i = Number(btn.dataset.i);
+        var act = btn.dataset.act;
+        var item = cart[i];
+        if (!item) {
+          return;
+        }
+
+        if (act === "inc") {
+          var passo = passoItem(item);
+          if (!item.avulso) {
+            var produto = produtosPorId[item.id];
+            if (item.qtd + passo > produto.quantidade) {
+              setMessage("Estoque insuficiente para " + item.nome + ".", true);
+              return;
+            }
+          }
+          item.qtd += passo;
+          ultimoItem = item;
+        }
+        if (act === "dec") {
+          var minimo = passoItem(item);
+          item.qtd = Math.max(minimo, item.qtd - minimo);
+          ultimoItem = item;
+        }
+        if (act === "rm") {
+          cart.splice(i, 1);
+        }
+        setMessage("", false);
+        renderCart();
+      });
+
+      document.getElementById("btnClearCart").addEventListener("click", limparCarrinho);
+
+      document.getElementById("btnManual").addEventListener("click", abrirManual);
+
+      document.getElementById("btnManualCancel").addEventListener("click", function () {
+        manualRow.classList.add("hidden");
+        buscaProdutoManual.value = "";
+        quantidadeManual.value = "1";
+        barcodeInput.focus();
+      });
+
+      document.getElementById("btnManualAdd").addEventListener("click", function () {
+        var produto = encontrarProdutoManual(buscaProdutoManual.value);
+        var quantidade = Number(quantidadeManual.value || 1);
+        if (!produto) {
+          setMessage("Produto não encontrado na busca manual.", true);
+          buscaProdutoManual.focus();
+          return;
+        }
+        addProduto(produto, quantidade, false);
+        buscaProdutoManual.value = "";
+        quantidadeManual.value = "1";
+        buscaProdutoManual.focus();
+      });
+
+      document.getElementById("btnAvulso").addEventListener("click", abrirAvulso);
+
+      document.getElementById("btnAvulsoCancel").addEventListener("click", function () {
+        document.getElementById("avulsoRow").classList.add("hidden");
+        document.getElementById("avulsoNome").value = "";
+        document.getElementById("avulsoPreco").value = "";
+        document.getElementById("avulsoQuantidade").value = "1";
+        document.getElementById("avulsoUnidade").value = "un";
+        barcodeInput.focus();
+      });
+
+      document.getElementById("btnAvulsoAdd").addEventListener("click", function () {
+        var nome = document.getElementById("avulsoNome").value.trim();
+        var preco = parseValor(document.getElementById("avulsoPreco").value);
+        var quantidade = Number(document.getElementById("avulsoQuantidade").value || 1);
+        var produto = encontrarProdutoManual(nome);
+        if (produto) {
+          addProduto(produto, quantidade, false);
+          document.getElementById("avulsoNome").value = "";
+          document.getElementById("avulsoPreco").value = "";
+          document.getElementById("avulsoQuantidade").value = "1";
+          document.getElementById("avulsoNome").focus();
+          return;
+        }
+        addAvulso(nome, preco, quantidade, document.getElementById("avulsoUnidade").value);
+      });
+
+      document.querySelectorAll("[data-finalizar]").forEach(function (botao) {
+        botao.addEventListener("click", function () {
+          abrirPagamento(botao.dataset.finalizar);
+        });
+      });
+
+      document.querySelectorAll("[data-pagamento]").forEach(function (botao) {
+        botao.addEventListener("click", function () {
+          if (botao.dataset.pagamento === "Dinheiro") {
+            abrirDinheiro();
+          } else {
+            enviarVenda(botao.dataset.pagamento);
+          }
+        });
+      });
+
+      document.getElementById("btnPagamentoCancelar").addEventListener("click", fecharPagamento);
+      document.getElementById("btnCashCancel").addEventListener("click", fecharDinheiro);
+      document.getElementById("btnCashConfirm").addEventListener("click", confirmarDinheiro);
+      cashReceivedInput.addEventListener("input", atualizarResumoDinheiro);
+      cashReceivedInput.addEventListener("keydown", function (evento) {
+        if (evento.key === "Enter") {
+          evento.preventDefault();
+          confirmarDinheiro();
+        }
+      });
+
+      formVenda.addEventListener("submit", function (evento) {
+        evento.preventDefault();
+        abrirPagamento("salvar");
+      });
+
+      btnTelaCheia.addEventListener("click", alternarTelaCheia);
+
+      document.addEventListener("keydown", function (evento) {
+        if (!/^F(1|2|3|4|7|8|9|10)$/.test(evento.key)) {
+          return;
+        }
+
+        evento.preventDefault();
+        if (evento.key === "F1") {
+          barcodeInput.focus();
+        }
+        if (evento.key === "F2") {
+          abrirManual();
+        }
+        if (evento.key === "F3") {
+          abrirAvulso();
+        }
+        if (evento.key === "F4") {
+          limparCarrinho();
+        }
+        if (evento.key === "F7") {
+          abrirPagamento("salvar");
+        }
+        if (evento.key === "F8") {
+          abrirPagamento("imprimir");
+        }
+        if (evento.key === "F9") {
+          alternarTelaCheia();
+        }
+        if (evento.key === "F10") {
+          window.location.href = "{{ url_for('relatorios') }}";
+        }
+      });
+
+      {% if venda_para_imprimir %}
+        window.open("{{ url_for('cupom_venda', venda_id=venda_para_imprimir) }}", "_blank");
+      {% endif %}
+
+      renderCart();
+    </script>
+  {% endif %}
+{% endblock %}
