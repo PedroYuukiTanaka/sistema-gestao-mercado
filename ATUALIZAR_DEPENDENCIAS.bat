@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 REM Este arquivo serve apenas para instalar ou atualizar dependencias.
 REM Use ele quando for preparar o computador ou depois de mudar dependencias.txt.
-echo Atualizando dependencias do Sistema Mercearia Rose...
+echo Atualizando dependencias do Sistema de Gestao de Mercado...
 echo.
 
 REM Procura uma instalacao do Python no Windows.
